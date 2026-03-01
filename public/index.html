@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebPhone — Call Center</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+
+    .phone {
+      width: 380px; background: white; border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.12); overflow: hidden;
+    }
+
+    .phone-header {
+      background: #1B3A5C; color: white; padding: 16px 20px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .phone-header h2 { font-size: 16px; font-weight: 600; }
+    .status-indicator {
+      display: flex; align-items: center; gap: 6px; font-size: 13px;
+    }
+    .status-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #666; transition: background 0.3s;
+    }
+    .status-dot.available { background: #2D8B4E; }
+    .status-dot.busy { background: #C0392B; }
+    .status-dot.connecting { background: #D4762C; animation: pulse 1s infinite; }
+
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .phone-body { padding: 20px; }
+
+    /* Incoming call overlay */
+    .incoming-panel {
+      display: none; text-align: center; padding: 20px 0;
+    }
+    .incoming-panel.active { display: block; }
+    .incoming-panel .caller { font-size: 20px; font-weight: bold; color: #1B3A5C; margin: 12px 0; }
+    .incoming-panel .label { font-size: 13px; color: #666; }
+
+    /* Active call */
+    .active-call {
+      display: none; text-align: center; padding: 16px 0;
+    }
+    .active-call.active { display: block; }
+    .active-call .caller { font-size: 18px; font-weight: bold; color: #1B3A5C; }
+    .active-call .timer { font-size: 32px; font-weight: 300; color: #2E75B6; margin: 12px 0; font-variant-numeric: tabular-nums; }
+
+    /* Controls */
+    .call-actions { display: flex; gap: 12px; justify-content: center; margin: 16px 0; }
+    .btn {
+      width: 56px; height: 56px; border-radius: 50%; border: none;
+      font-size: 22px; cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn:hover { transform: scale(1.08); }
+    .btn-accept { background: #2D8B4E; color: white; }
+    .btn-reject { background: #C0392B; color: white; }
+    .btn-mute { background: #f0f0f0; color: #333; }
+    .btn-mute.active { background: #C0392B; color: white; }
+    .btn-hold { background: #f0f0f0; color: #333; }
+    .btn-hold.active { background: #D4762C; color: white; }
+    .btn-hangup { background: #C0392B; color: white; }
+    .btn-dialpad-toggle { background: #f0f0f0; color: #333; }
+
+    /* Dialpad */
+    .dialpad { display: none; margin: 16px 0; }
+    .dialpad.active { display: block; }
+    .dialpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 240px; margin: 0 auto; }
+    .dialpad-btn {
+      height: 48px; border: 1px solid #ddd; border-radius: 8px; background: white;
+      font-size: 18px; cursor: pointer; transition: background 0.1s;
+    }
+    .dialpad-btn:active { background: #e0e0e0; }
+
+    /* Outbound */
+    .outbound-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid #eee; }
+    .outbound-input {
+      display: flex; gap: 8px;
+    }
+    .outbound-input input {
+      flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px;
+      font-size: 15px; outline: none;
+    }
+    .outbound-input input:focus { border-color: #2E75B6; }
+    .btn-call-out {
+      padding: 10px 20px; background: #2D8B4E; color: white;
+      border: none; border-radius: 8px; font-size: 15px; cursor: pointer;
+    }
+    .btn-call-out:hover { background: #24763F; }
+
+    /* Idle state */
+    .idle-panel { text-align: center; padding: 40px 0; color: #999; }
+    .idle-panel .icon { font-size: 48px; margin-bottom: 12px; }
+
+    /* Log */
+    .log-area {
+      margin-top: 16px; padding: 8px; background: #f8f9fa; border-radius: 6px;
+      font-size: 12px; color: #666; max-height: 100px; overflow-y: auto;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="phone-header">
+    <h2>📞 WebPhone</h2>
+    <div class="status-indicator">
+      <span id="statusText">Connecting...</span>
+      <div class="status-dot connecting" id="statusDot"></div>
+    </div>
+  </div>
+
+  <div class="phone-body">
+
+    <!-- Idle State -->
+    <div class="idle-panel" id="idlePanel">
+      <div class="icon">🎧</div>
+      <p>Așteptare apeluri...</p>
+    </div>
+
+    <!-- Incoming Call -->
+    <div class="incoming-panel" id="incomingPanel">
+      <div class="label">Apel incoming</div>
+      <div class="caller" id="incomingCaller">+40 721 234 567</div>
+      <div class="call-actions">
+        <button class="btn btn-accept" id="btnAccept" title="Accept">✓</button>
+        <button class="btn btn-reject" id="btnReject" title="Reject">✕</button>
+      </div>
+    </div>
+
+    <!-- Active Call -->
+    <div class="active-call" id="activeCallPanel">
+      <div class="caller" id="activeCaller">+40 721 234 567</div>
+      <div class="timer" id="callTimer">00:00</div>
+      <div class="call-actions">
+        <button class="btn btn-mute" id="btnMute" title="Mute">🔇</button>
+        <button class="btn btn-hold" id="btnHold" title="Hold">⏸</button>
+        <button class="btn btn-dialpad-toggle" id="btnDialpadToggle" title="Dialpad">⌨</button>
+        <button class="btn btn-hangup" id="btnHangup" title="Hangup">📵</button>
+      </div>
+
+      <!-- DTMF Dialpad -->
+      <div class="dialpad" id="dialpad">
+        <div class="dialpad-grid">
+          <button class="dialpad-btn" data-digit="1">1</button>
+          <button class="dialpad-btn" data-digit="2">2</button>
+          <button class="dialpad-btn" data-digit="3">3</button>
+          <button class="dialpad-btn" data-digit="4">4</button>
+          <button class="dialpad-btn" data-digit="5">5</button>
+          <button class="dialpad-btn" data-digit="6">6</button>
+          <button class="dialpad-btn" data-digit="7">7</button>
+          <button class="dialpad-btn" data-digit="8">8</button>
+          <button class="dialpad-btn" data-digit="9">9</button>
+          <button class="dialpad-btn" data-digit="*">*</button>
+          <button class="dialpad-btn" data-digit="0">0</button>
+          <button class="dialpad-btn" data-digit="#">#</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Outbound -->
+    <div class="outbound-section">
+      <div class="outbound-input">
+        <input type="tel" id="outboundNumber" placeholder="+40 7xx xxx xxx">
+        <button class="btn-call-out" id="btnCallOut">Sună</button>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="log-area" id="logArea"></div>
+  </div>
+</div>
+
+<!-- Twilio Voice JS SDK -->
+<script src="https://sdk.twilio.com/js/client/releases/1.14/twilio.min.js"></script>
+<script src="phone.js"></script>
+
+</body>
+</html>
